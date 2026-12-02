@@ -4,5 +4,8 @@
   "private": true,
   "nx": {
     "name": "web"
+  },
+  "dependencies": {
+    "@power-desk/ui": "workspace:*"
   }
 }
