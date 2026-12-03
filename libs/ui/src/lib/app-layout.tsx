@@ -1,12 +1,28 @@
-import { Layout, Switch, Typography } from "antd";
+import type { ReactNode } from 'react';
+import {
+  DashboardOutlined,
+  SettingOutlined,
+  UnorderedListOutlined,
+} from '@ant-design/icons';
+import { Layout, Menu, Switch, Typography, type MenuProps } from 'antd';
 
 type AppLayoutProps = {
   isDark: boolean;
   onToggleTheme: (dark: boolean) => void;
-  children: React.ReactNode;
+  children: ReactNode;
 };
 
-export const AppLayout = ({ isDark, onToggleTheme, children }: AppLayoutProps) => {
+const menuItems: MenuProps['items'] = [
+  { key: 'dashboard', icon: <DashboardOutlined />, label: 'Dashboard' },
+  { key: 'trades', icon: <UnorderedListOutlined />, label: 'Trades' },
+  { key: 'settings', icon: <SettingOutlined />, label: 'Settings' },
+];
+
+export const AppLayout = ({
+  isDark,
+  onToggleTheme,
+  children,
+}: AppLayoutProps) => {
   return (
     <Layout style={{ minHeight: '100vh' }}>
       <Layout.Header
@@ -26,7 +42,17 @@ export const AppLayout = ({ isDark, onToggleTheme, children }: AppLayoutProps) =
           unCheckedChildren="Light"
         />
       </Layout.Header>
-      <Layout.Content>{children}</Layout.Content>
+      <Layout>
+        <Layout.Sider theme="light" width={200} collapsible>
+          <Menu
+            mode="inline"
+            items={menuItems}
+            defaultSelectedKeys={['dashboard']}
+            style={{ height: '100%' }}
+          />
+        </Layout.Sider>
+        <Layout.Content style={{ padding: 24 }}>{children}</Layout.Content>
+      </Layout>
     </Layout>
   );
 };
