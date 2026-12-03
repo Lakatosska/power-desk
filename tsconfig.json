@@ -8,6 +8,9 @@
     },
     {
       "path": "./libs/ui"
+    },
+    {
+      "path": "./libs/store"
     }
   ]
 }

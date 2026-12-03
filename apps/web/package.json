@@ -6,6 +6,7 @@
     "name": "web"
   },
   "dependencies": {
-    "@power-desk/ui": "workspace:*"
+    "@power-desk/ui": "workspace:*",
+    "@power-desk/store": "workspace:*"
   }
 }
