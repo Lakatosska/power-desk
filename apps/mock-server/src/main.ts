@@ -1,22 +1,20 @@
 import { WebSocketServer, WebSocket } from 'ws';
-
-type PriceTick = {
-  area: string;
-  price: number; // €/MWh
-  timestamp: number;
-};
+import type { MarketArea, PriceTick } from '@power-desk/contracts';
 
 const PORT = 8080;
 const TICK_MS = 500;
-const AREAS = ['DE', 'FR', 'NL', 'AT'];
+const AREAS: MarketArea[] = ['DE', 'FR', 'NL', 'AT'];
 const INITIAL_PRICE = 80;
 
-const prices = new Map<string, number>(
+const prices = new Map<MarketArea, number>(
   AREAS.map((area) => [area, INITIAL_PRICE])
 );
 
-const toMessage = (area: string, price: number, timestamp: number): string =>
-  JSON.stringify({ area, price, timestamp } satisfies PriceTick);
+const toMessage = (
+  area: MarketArea,
+  price: number,
+  timestamp: number
+): string => JSON.stringify({ area, price, timestamp } satisfies PriceTick);
 
 const nextPrice = (current: number): number => {
   const change = (Math.random() - 0.5) * 4;

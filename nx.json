@@ -27,7 +27,7 @@
           "watchDepsName": "watch-deps"
         }
       },
-      "exclude": ["libs/store/*"]
+      "exclude": ["libs/store/*", "libs/contracts/*"]
     },
     {
       "plugin": "@nx/react/router-plugin",
@@ -62,7 +62,7 @@
     },
     {
       "plugin": "@nx/js/typescript",
-      "include": ["libs/store/*"],
+      "include": ["libs/store/*", "libs/contracts/*"],
       "options": {
         "typecheck": {
           "targetName": "typecheck"

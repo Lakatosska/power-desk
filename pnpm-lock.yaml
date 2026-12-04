@@ -162,16 +162,25 @@ importers:
         specifier: ^3.0.0
         version: 3.2.7(@types/node@20.19.43)(@vitest/ui@3.2.7)(jiti@2.4.2)(jsdom@22.1.0)(terser@5.51.2)(yaml@2.9.1)
 
-  apps/mock-server: {}
+  apps/mock-server:
+    dependencies:
+      '@power-desk/contracts':
+        specifier: workspace:*
+        version: link:../../libs/contracts
 
   apps/web:
     dependencies:
+      '@power-desk/contracts':
+        specifier: workspace:*
+        version: link:../../libs/contracts
       '@power-desk/store':
         specifier: workspace:*
         version: link:../../libs/store
       '@power-desk/ui':
         specifier: workspace:*
         version: link:../../libs/ui
+
+  libs/contracts: {}
 
   libs/store: {}
 
