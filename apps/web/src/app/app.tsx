@@ -5,6 +5,7 @@ import {
   useAppDispatch,
   useAppSelector,
 } from '@power-desk/store';
+import { PricesTable } from '../features/prices/prices-table';
 
 export const App = () => {
   const mode = useAppSelector((state) => state.theme.mode);
@@ -25,6 +26,7 @@ export const App = () => {
     >
       <AppLayout isDark={isDark} onToggleTheme={onToggleTheme}>
         <Typography.Title level={2}>Dashboard</Typography.Title>
+        <PricesTable />
       </AppLayout>
     </ConfigProvider>
   );
