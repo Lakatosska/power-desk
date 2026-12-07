@@ -5,3 +5,7 @@ export type PriceTick = {
   price: number; // €/MWh
   timestamp: number; // ms since epoch
 };
+
+export type ServerMessage =
+  | { type: 'snapshot'; ticks: PriceTick[] }
+  | { type: 'update'; ticks: PriceTick[] };

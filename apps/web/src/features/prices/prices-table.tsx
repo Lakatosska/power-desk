@@ -19,7 +19,7 @@ const columns: TableColumnsType<PriceTick> = [
 ];
 
 export const PricesTable = () => {
-  console.count('PricesTable render');
+  //console.count('PricesTable render');
   const prices = usePriceFeed();
   const rows = Object.values(prices);
 

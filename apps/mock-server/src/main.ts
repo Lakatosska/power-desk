@@ -1,5 +1,9 @@
 import { WebSocketServer, WebSocket } from 'ws';
-import type { MarketArea, PriceTick } from '@power-desk/contracts';
+import type {
+  MarketArea,
+  PriceTick,
+  ServerMessage,
+} from '@power-desk/contracts';
 
 const PORT = 8080;
 const TICK_MS = 500;
@@ -10,15 +14,16 @@ const prices = new Map<MarketArea, number>(
   AREAS.map((area) => [area, INITIAL_PRICE])
 );
 
-const toMessage = (
-  area: MarketArea,
-  price: number,
-  timestamp: number
-): string => JSON.stringify({ area, price, timestamp } satisfies PriceTick);
-
 const nextPrice = (current: number): number => {
   const change = (Math.random() - 0.5) * 4;
   return Math.round((current + change) * 100) / 100;
+};
+
+const currentTicks = (timestamp: number): PriceTick[] =>
+  Array.from(prices, ([area, price]) => ({ area, price, timestamp }));
+
+const send = (socket: WebSocket, message: ServerMessage): void => {
+  socket.send(JSON.stringify(message));
 };
 
 const wss = new WebSocketServer({ port: PORT });
@@ -26,10 +31,7 @@ const wss = new WebSocketServer({ port: PORT });
 wss.on('connection', (socket) => {
   console.log(`Client connected. Total: ${wss.clients.size}`);
 
-  const timestamp = Date.now();
-  for (const [area, price] of prices) {
-    socket.send(toMessage(area, price, timestamp));
-  }
+  send(socket, { type: 'snapshot', ticks: currentTicks(Date.now()) });
 
   socket.on('close', () => {
     console.log(`Client disconnected. Total: ${wss.clients.size}`);
@@ -41,18 +43,19 @@ wss.on('connection', (socket) => {
 });
 
 setInterval(() => {
-  const timestamp = Date.now();
-
   for (const [area, current] of prices) {
-    const price = nextPrice(current);
-    prices.set(area, price);
+    prices.set(area, nextPrice(current));
+  }
 
-    const message = toMessage(area, price, timestamp);
+  const message: ServerMessage = {
+    type: 'update',
+    ticks: currentTicks(Date.now()),
+  };
+  const payload = JSON.stringify(message);
 
-    for (const client of wss.clients) {
-      if (client.readyState === WebSocket.OPEN) {
-        client.send(message);
-      }
+  for (const client of wss.clients) {
+    if (client.readyState === WebSocket.OPEN) {
+      client.send(payload);
     }
   }
 }, TICK_MS);
