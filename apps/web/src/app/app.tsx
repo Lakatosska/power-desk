@@ -8,6 +8,8 @@ import {
   useAppSelector,
 } from '@power-desk/store';
 import { PricesTable } from '../features/prices/prices-table';
+import { PriceChart } from '../features/prices/price-chart';
+import { PriceChartPanel } from '../features/prices/price-chart-panel';
 
 const PRICE_FEED_URL = 'ws://localhost:8080';
 
@@ -33,6 +35,8 @@ export const App = () => {
       <AppLayout isDark={isDark} onToggleTheme={onToggleTheme}>
         <Typography.Title level={2}>Dashboard</Typography.Title>
         <PricesTable />
+        {/* <PriceChart area="DE" /> */}
+        <PriceChartPanel />
       </AppLayout>
     </ConfigProvider>
   );

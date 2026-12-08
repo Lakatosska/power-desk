@@ -1,7 +1,9 @@
 import type { PriceTick, ServerMessage } from '@power-desk/contracts';
 import {
+  MAX_HISTORY_POINTS,
   priceStore,
   type ConnectionStatus,
+  type HistoryByArea,
   type PricesByArea,
 } from './price-store';
 
@@ -14,6 +16,21 @@ const toPricesByArea = (ticks: PriceTick[]): PricesByArea => {
     result[tick.area] = tick;
   }
   return result;
+};
+
+const appendHistory = (
+  history: HistoryByArea,
+  updates: PricesByArea
+): HistoryByArea => {
+  const next = { ...history };
+  for (const tick of Object.values(updates)) {
+    const points = next[tick.area] ?? [];
+    next[tick.area] = [
+      ...points,
+      { time: tick.timestamp, value: tick.price },
+    ].slice(-MAX_HISTORY_POINTS);
+  }
+  return next;
 };
 
 const setStatus = (status: ConnectionStatus) => {
@@ -35,6 +52,7 @@ export const startPriceFeed = (url: string): (() => void) => {
     priceStore.setState((state) => ({
       ...state,
       prices: { ...state.prices, ...updates },
+      history: appendHistory(state.history, updates),
     }));
   };
 
@@ -54,9 +72,11 @@ export const startPriceFeed = (url: string): (() => void) => {
       switch (message.type) {
         case 'snapshot':
           buffer = {};
+          const snapshotPrices = toPricesByArea(message.ticks);
           priceStore.setState((state) => ({
             ...state,
-            prices: toPricesByArea(message.ticks),
+            prices: snapshotPrices,
+            history: appendHistory(state.history, snapshotPrices),
           }));
           break;
 
