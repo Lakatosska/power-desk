@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import { ConfigProvider, theme, Typography } from 'antd';
+import { startPriceFeed } from '@power-desk/realtime';
 import { AppLayout } from '@power-desk/ui';
 import {
   setThemeMode,
@@ -6,6 +8,8 @@ import {
   useAppSelector,
 } from '@power-desk/store';
 import { PricesTable } from '../features/prices/prices-table';
+
+const PRICE_FEED_URL = 'ws://localhost:8080';
 
 export const App = () => {
   const mode = useAppSelector((state) => state.theme.mode);
@@ -17,6 +21,8 @@ export const App = () => {
     const nextMode = dark ? 'dark' : 'light';
     dispatch(setThemeMode(nextMode));
   };
+
+  useEffect(() => startPriceFeed(PRICE_FEED_URL), []);
 
   return (
     <ConfigProvider

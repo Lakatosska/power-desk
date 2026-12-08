@@ -8,6 +8,7 @@
   "dependencies": {
     "@power-desk/ui": "workspace:*",
     "@power-desk/store": "workspace:*",
-    "@power-desk/contracts": "workspace:*"
+    "@power-desk/contracts": "workspace:*",
+    "@power-desk/realtime": "workspace:*"
   }
 }

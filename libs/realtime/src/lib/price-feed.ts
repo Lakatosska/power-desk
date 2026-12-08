@@ -1,0 +1,121 @@
+import type { PriceTick, ServerMessage } from '@power-desk/contracts';
+import {
+  priceStore,
+  type ConnectionStatus,
+  type PricesByArea,
+} from './price-store';
+
+const INITIAL_RETRY_MS = 1000;
+const MAX_RETRY_MS = 10_000;
+
+const toPricesByArea = (ticks: PriceTick[]): PricesByArea => {
+  const result: PricesByArea = {};
+  for (const tick of ticks) {
+    result[tick.area] = tick;
+  }
+  return result;
+};
+
+const setStatus = (status: ConnectionStatus) => {
+  priceStore.setState((state) => ({ ...state, status }));
+};
+
+export const startPriceFeed = (url: string): (() => void) => {
+  let ws: WebSocket | null = null;
+  let buffer: PricesByArea = {};
+  let frameId: number | null = null;
+  let retryTimeoutId: ReturnType<typeof setTimeout> | null = null;
+  let retryDelay = INITIAL_RETRY_MS;
+  let disposed = false;
+
+  const flush = () => {
+    frameId = null;
+    const updates = buffer;
+    buffer = {};
+    priceStore.setState((state) => ({
+      ...state,
+      prices: { ...state.prices, ...updates },
+    }));
+  };
+
+  const connect = () => {
+    retryTimeoutId = null;
+    setStatus('connecting');
+    ws = new WebSocket(url);
+
+    ws.onopen = () => {
+      retryDelay = INITIAL_RETRY_MS;
+      setStatus('connected');
+    };
+
+    ws.onmessage = (event) => {
+      const message = JSON.parse(event.data) as ServerMessage;
+
+      switch (message.type) {
+        case 'snapshot':
+          buffer = {};
+          priceStore.setState((state) => ({
+            ...state,
+            prices: toPricesByArea(message.ticks),
+          }));
+          break;
+
+        case 'update':
+          for (const tick of message.ticks) {
+            buffer[tick.area] = tick;
+          }
+          if (frameId === null) {
+            frameId = requestAnimationFrame(flush);
+          }
+          break;
+
+        default: {
+          const unknownMessage: never = message;
+          console.warn('Unknown message from server', unknownMessage);
+        }
+      }
+    };
+
+    ws.onclose = () => {
+      if (disposed) {
+        return;
+      }
+      setStatus('disconnected');
+      const delayWithJitter = retryDelay * (0.5 + Math.random());
+      retryTimeoutId = setTimeout(connect, delayWithJitter);
+      retryDelay = Math.min(retryDelay * 2, MAX_RETRY_MS);
+    };
+  };
+
+  const reconnectNow = () => {
+    if (disposed || retryTimeoutId === null) {
+      return;
+    }
+    clearTimeout(retryTimeoutId);
+    retryDelay = INITIAL_RETRY_MS;
+    connect();
+  };
+
+  const handleVisibilityChange = () => {
+    if (document.visibilityState === 'visible') {
+      reconnectNow();
+    }
+  };
+
+  connect();
+  window.addEventListener('online', reconnectNow);
+  document.addEventListener('visibilitychange', handleVisibilityChange);
+
+  return () => {
+    disposed = true;
+    window.removeEventListener('online', reconnectNow);
+    document.removeEventListener('visibilitychange', handleVisibilityChange);
+    if (retryTimeoutId !== null) {
+      clearTimeout(retryTimeoutId);
+    }
+    if (frameId !== null) {
+      cancelAnimationFrame(frameId);
+    }
+    ws?.close();
+  };
+};

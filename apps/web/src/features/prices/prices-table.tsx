@@ -6,7 +6,11 @@ import {
   type TableColumnsType,
 } from 'antd';
 import type { PriceTick } from '@power-desk/contracts';
-import { usePriceFeed, type ConnectionStatus } from './use-price-feed';
+import {
+  usePrices,
+  useConnectionStatus,
+  type ConnectionStatus,
+} from '@power-desk/realtime';
 
 const columns: TableColumnsType<PriceTick> = [
   { title: 'Area', dataIndex: 'area', key: 'area' },
@@ -35,7 +39,8 @@ const statusBadges: Record<
 
 export const PricesTable = () => {
   //console.count('PricesTable render');
-  const { prices, status } = usePriceFeed();
+  const prices = usePrices();
+  const status = useConnectionStatus();
   const rows = Object.values(prices);
   const badge = statusBadges[status];
 
