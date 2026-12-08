@@ -1,6 +1,12 @@
-import { Table, type TableColumnsType } from 'antd';
+import {
+  Badge,
+  Space,
+  Table,
+  type BadgeProps,
+  type TableColumnsType,
+} from 'antd';
 import type { PriceTick } from '@power-desk/contracts';
-import { usePriceFeed } from './use-price-feed';
+import { usePriceFeed, type ConnectionStatus } from './use-price-feed';
 
 const columns: TableColumnsType<PriceTick> = [
   { title: 'Area', dataIndex: 'area', key: 'area' },
@@ -18,17 +24,31 @@ const columns: TableColumnsType<PriceTick> = [
   },
 ];
 
+const statusBadges: Record<
+  ConnectionStatus,
+  { status: BadgeProps['status']; text: string }
+> = {
+  connecting: { status: 'processing', text: 'Connecting…' },
+  connected: { status: 'success', text: 'Live' },
+  disconnected: { status: 'error', text: 'Disconnected, reconnecting…' },
+};
+
 export const PricesTable = () => {
   //console.count('PricesTable render');
-  const prices = usePriceFeed();
+  const { prices, status } = usePriceFeed();
   const rows = Object.values(prices);
+  const badge = statusBadges[status];
 
   return (
-    <Table<PriceTick>
-      rowKey="area"
-      columns={columns}
-      dataSource={rows}
-      pagination={false}
-    />
+    <Space direction="vertical" style={{ width: '100%' }}>
+      <Badge status={badge.status} text={badge.text} />
+      <Table<PriceTick>
+        rowKey="area"
+        columns={columns}
+        dataSource={rows}
+        pagination={false}
+        style={{ opacity: status === 'connected' ? 1 : 0.5 }}
+      />
+    </Space>
   );
 };
