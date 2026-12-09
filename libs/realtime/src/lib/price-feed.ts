@@ -62,6 +62,7 @@ export const startPriceFeed = (url: string): (() => void) => {
     frameId = null;
     const updates = buffer;
     buffer = {};
+    pendingHistory = [];
     priceStore.setState((state) => ({
       ...state,
       prices: { ...state.prices, ...updates },
@@ -83,7 +84,7 @@ export const startPriceFeed = (url: string): (() => void) => {
       const message = JSON.parse(event.data) as ServerMessage;
 
       switch (message.type) {
-        case 'snapshot':
+        case 'snapshot': {
           const historyTicks = pendingHistory;
           buffer = {};
           pendingHistory = [];
@@ -96,6 +97,7 @@ export const startPriceFeed = (url: string): (() => void) => {
             ),
           }));
           break;
+        }
 
         case 'update':
           for (const tick of message.ticks) {

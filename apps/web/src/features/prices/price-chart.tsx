@@ -17,10 +17,10 @@ const toChartData = (points: PricePoint[]): ChartPoint[] => {
   for (const point of points) {
     const chartPoint = toChartPoint(point);
     const last = result[result.length - 1];
-    if (last && last.time === chartPoint.time) {
-      result[result.length - 1] = chartPoint;
-    } else {
+    if (!last || chartPoint.time > last.time) {
       result.push(chartPoint);
+    } else if (chartPoint.time === last.time) {
+      result[result.length - 1] = chartPoint;
     }
   }
   return result;
