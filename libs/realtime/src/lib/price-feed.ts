@@ -1,9 +1,14 @@
-import type { PriceTick, ServerMessage } from '@power-desk/contracts';
+import type {
+  MarketArea,
+  PriceTick,
+  ServerMessage,
+} from '@power-desk/contracts';
 import {
   MAX_HISTORY_POINTS,
   priceStore,
   type ConnectionStatus,
   type HistoryByArea,
+  type PricePoint,
   type PricesByArea,
 } from './price-store';
 
@@ -20,15 +25,22 @@ const toPricesByArea = (ticks: PriceTick[]): PricesByArea => {
 
 const appendHistory = (
   history: HistoryByArea,
-  updates: PricesByArea
+  ticks: PriceTick[]
 ): HistoryByArea => {
+  const changed = new Map<MarketArea, PricePoint[]>();
+
+  for (const tick of ticks) {
+    let points = changed.get(tick.area);
+    if (!points) {
+      points = [...(history[tick.area] ?? [])];
+      changed.set(tick.area, points);
+    }
+    points.push({ time: tick.timestamp, value: tick.price });
+  }
+
   const next = { ...history };
-  for (const tick of Object.values(updates)) {
-    const points = next[tick.area] ?? [];
-    next[tick.area] = [
-      ...points,
-      { time: tick.timestamp, value: tick.price },
-    ].slice(-MAX_HISTORY_POINTS);
+  for (const [area, points] of changed) {
+    next[area] = points.slice(-MAX_HISTORY_POINTS);
   }
   return next;
 };
@@ -40,6 +52,7 @@ const setStatus = (status: ConnectionStatus) => {
 export const startPriceFeed = (url: string): (() => void) => {
   let ws: WebSocket | null = null;
   let buffer: PricesByArea = {};
+  let pendingHistory: PriceTick[] = [];
   let frameId: number | null = null;
   let retryTimeoutId: ReturnType<typeof setTimeout> | null = null;
   let retryDelay = INITIAL_RETRY_MS;
@@ -52,7 +65,7 @@ export const startPriceFeed = (url: string): (() => void) => {
     priceStore.setState((state) => ({
       ...state,
       prices: { ...state.prices, ...updates },
-      history: appendHistory(state.history, updates),
+      history: appendHistory(state.history, pendingHistory),
     }));
   };
 
@@ -71,12 +84,16 @@ export const startPriceFeed = (url: string): (() => void) => {
 
       switch (message.type) {
         case 'snapshot':
+          const historyTicks = pendingHistory;
           buffer = {};
-          const snapshotPrices = toPricesByArea(message.ticks);
+          pendingHistory = [];
           priceStore.setState((state) => ({
             ...state,
-            prices: snapshotPrices,
-            history: appendHistory(state.history, snapshotPrices),
+            prices: toPricesByArea(message.ticks),
+            history: appendHistory(
+              appendHistory(state.history, historyTicks),
+              message.ticks
+            ),
           }));
           break;
 
@@ -84,6 +101,7 @@ export const startPriceFeed = (url: string): (() => void) => {
           for (const tick of message.ticks) {
             buffer[tick.area] = tick;
           }
+          pendingHistory.push(...message.ticks);
           if (frameId === null) {
             frameId = requestAnimationFrame(flush);
           }
