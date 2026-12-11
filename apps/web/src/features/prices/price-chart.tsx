@@ -97,5 +97,5 @@ export const PriceChart = ({ area }: PriceChartProps) => {
     });
   }, [isDark, area]);
 
-  return <div ref={containerRef} style={{ height: 300 }} />;
+  return <div ref={containerRef} style={{ height: '100%' }} />;
 };

@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import { Button, Card, Result } from 'antd';
 import { ErrorBoundary } from './error-boundary';
 
+export const WIDGET_DRAG_HANDLE_CLASS = 'widget-drag-handle';
+
 type WidgetProps = {
   title: string;
   extra?: ReactNode;
@@ -10,7 +12,17 @@ type WidgetProps = {
 
 export const Widget = ({ title, extra, children }: WidgetProps) => {
   return (
-    <Card title={title} extra={extra} size="small">
+    <Card
+      title={
+        <span className={WIDGET_DRAG_HANDLE_CLASS} style={{ cursor: 'move' }}>
+          {title}
+        </span>
+      }
+      extra={extra}
+      size="small"
+      style={{ height: '100%', display: 'flex', flexDirection: 'column' }}
+      styles={{ body: { flex: 1, minHeight: 0, overflow: 'auto' } }}
+    >
       <ErrorBoundary
         fallback={(error, reset) => (
           <Result

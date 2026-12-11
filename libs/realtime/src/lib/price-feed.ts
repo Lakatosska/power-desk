@@ -25,12 +25,13 @@ export const startPriceFeed = (url: string): (() => void) => {
   const flush = () => {
     frameId = null;
     const updates = buffer;
+    const historyTicks = pendingHistory;
     buffer = {};
     pendingHistory = [];
     priceStore.setState((state) => ({
       ...state,
       prices: { ...state.prices, ...updates },
-      history: appendHistory(state.history, pendingHistory),
+      history: appendHistory(state.history, historyTicks),
     }));
   };
 
