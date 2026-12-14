@@ -1,11 +1,13 @@
-import { useStore } from '@tanstack/react-store';
+import { useSelector } from '@tanstack/react-store';
 import type { MarketArea } from '@power-desk/contracts';
 import { priceStore } from './price-store';
 
 export const useConnectionStatus = () =>
-  useStore(priceStore, (state) => state.status);
+  useSelector(priceStore, (state) => state.status);
 
-export const usePrices = () => useStore(priceStore, (state) => state.prices);
+export const usePrices = () => useSelector(priceStore, (state) => state.prices);
 
 export const useAreaPrice = (area: MarketArea) =>
-  useStore(priceStore, (state) => state.prices[area]);
+  useSelector(priceStore, (state) => state.prices[area]);
+
+export const useTrades = () => useSelector(priceStore, (state) => state.trades);

@@ -1,6 +1,7 @@
-import type { MarketArea, PriceTick } from '@power-desk/contracts';
+import type { MarketArea, PriceTick, Trade } from '@power-desk/contracts';
 import {
   MAX_HISTORY_POINTS,
+  MAX_TRADES,
   type HistoryByArea,
   type PricePoint,
   type PricesByArea,
@@ -35,3 +36,6 @@ export const appendHistory = (
   }
   return next;
 };
+
+export const prependTrades = (trades: Trade[], newTrades: Trade[]): Trade[] =>
+  [...newTrades].reverse().concat(trades).slice(0, MAX_TRADES);

@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { ConfigProvider, theme, Typography } from 'antd';
+import { ConfigProvider, theme } from 'antd';
 import { startPriceFeed } from '@power-desk/realtime';
 import { AppLayout } from '@power-desk/ui';
 import {
@@ -31,7 +31,6 @@ export const App = () => {
       }}
     >
       <AppLayout isDark={isDark} onToggleTheme={onToggleTheme}>
-        <Typography.Title level={2}>Dashboard</Typography.Title>
         <Dashboard />
       </AppLayout>
     </ConfigProvider>
