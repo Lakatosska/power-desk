@@ -1,12 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import type { MarketArea, PriceTick } from '@power-desk/contracts';
-import { appendHistory, toPricesByArea } from './history';
-import { MAX_HISTORY_POINTS, type HistoryByArea } from './price-store';
+import type { MarketArea, PriceTick, Trade } from '@power-desk/contracts';
+import { appendHistory, prependTrades, toPricesByArea } from './history';
+import {
+  MAX_HISTORY_POINTS,
+  MAX_TRADES,
+  type HistoryByArea,
+} from './price-store';
 
 const tick = (area: MarketArea, timestamp: number, price = 80): PriceTick => ({
   area,
   price,
   timestamp,
+});
+
+const trade = (id: string): Trade => ({
+  id,
+  area: 'DE',
+  side: 'buy',
+  price: 80,
+  volume: 10,
+  timestamp: 0,
 });
 
 describe('appendHistory', () => {
@@ -78,5 +91,35 @@ describe('toPricesByArea', () => {
     const result = toPricesByArea([older, newer]);
 
     expect(result.DE).toBe(newer);
+  });
+});
+
+describe('prependTrades', () => {
+  it('puts new trades first, newest on top', () => {
+    const existing = [trade('1')];
+
+    const result = prependTrades(existing, [trade('2'), trade('3')]);
+
+    expect(result.map((t) => t.id)).toEqual(['3', '2', '1']);
+  });
+
+  it(`keeps at most ${MAX_TRADES} trades, dropping the oldest`, () => {
+    const existing = Array.from({ length: MAX_TRADES }, (_, i) =>
+      trade(`old-${i}`)
+    );
+
+    const result = prependTrades(existing, [trade('new')]);
+
+    expect(result).toHaveLength(MAX_TRADES);
+    expect(result[0].id).toBe('new');
+    expect(result[result.length - 1].id).toBe(`old-${MAX_TRADES - 2}`);
+  });
+
+  it('does not mutate the incoming trades', () => {
+    const incoming = [trade('2'), trade('3')];
+
+    prependTrades([], incoming);
+
+    expect(incoming.map((t) => t.id)).toEqual(['2', '3']);
   });
 });
