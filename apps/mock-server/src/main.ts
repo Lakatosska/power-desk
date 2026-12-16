@@ -14,6 +14,37 @@ const INITIAL_PRICE = 80;
 const MAX_TRADES_PER_TICK = 100;
 let nextTradeId = 1;
 
+const PRICES_DESTINATION = '/topic/prices';
+const TRADES_DESTINATION = '/topic/trades';
+
+type StompFrame = {
+  command: string;
+  headers: Record<string, string>;
+  body: string;
+};
+
+const serializeFrame = (command: string, headers: Record<string, string>, body = ''): string => {
+  const lines = [command, ...Object.entries(headers).map(([key, value]) => `${key}:${value}`)];
+  return `${lines.join('\n')}\n\n${body}\0`;
+};
+
+const parseFrames = (data: string): StompFrame[] =>
+  data
+    .split('\0')
+    .map((raw) => raw.replace(/^\s+/, ''))
+    .filter((raw) => raw.length > 0)
+    .map((raw) => {
+      const [head, ...bodyParts] = raw.split('\n\n');
+      const [command, ...headerLines] = head.split('\n');
+      const headers = Object.fromEntries(
+        headerLines.map((line) => {
+          const separator = line.indexOf(':');
+          return [line.slice(0, separator), line.slice(separator + 1)];
+        }),
+      );
+      return { command, headers, body: bodyParts.join('\n\n') };
+    });
+
 const prices = new Map<MarketArea, number>(
   AREAS.map((area) => [area, INITIAL_PRICE])
 );
@@ -43,27 +74,97 @@ const randomTrades = (timestamp: number): Trade[] =>
     }
   );
 
-const send = (socket: WebSocket, message: ServerMessage): void => {
-  socket.send(JSON.stringify(message));
-};
+// const send = (socket: WebSocket, message: ServerMessage): void => {
+//   socket.send(JSON.stringify(message));
+// };
 
 const wss = new WebSocketServer({ port: PORT });
 
-const broadcast = (message: ServerMessage): void => {
-  const payload = JSON.stringify(message);
-  for (const client of wss.clients) {
-    if (client.readyState === WebSocket.OPEN) {
-      client.send(payload);
+// socket → (subscription id → destination)
+const subscriptions = new Map<WebSocket, Map<string, string>>();
+let nextMessageId = 1;
+
+const sendMessage = (socket: WebSocket, subscriptionId: string, destination: string, payload: ServerMessage) => {
+  socket.send(
+    serializeFrame(
+      'MESSAGE',
+      {
+        subscription: subscriptionId,
+        destination,
+        'message-id': String(nextMessageId++),
+        'content-type': 'application/json',
+      },
+      JSON.stringify(payload),
+    ),
+  );
+};
+
+const publish = (destination: string, payload: ServerMessage) => {
+  for (const [socket, socketSubscriptions] of subscriptions) {
+    if (socket.readyState !== WebSocket.OPEN) {
+      continue;
+    }
+    for (const [subscriptionId, subscribedDestination] of socketSubscriptions) {
+      if (subscribedDestination === destination) {
+        sendMessage(socket, subscriptionId, destination, payload);
+      }
     }
   }
 };
 
+// const broadcast = (message: ServerMessage): void => {
+//   const payload = JSON.stringify(message);
+//   for (const client of wss.clients) {
+//     if (client.readyState === WebSocket.OPEN) {
+//       client.send(payload);
+//     }
+//   }
+// };
+
+const handleFrame = (socket: WebSocket, frame: StompFrame) => {
+  switch (frame.command) {
+    case 'CONNECT':
+    case 'STOMP':
+      socket.send(serializeFrame('CONNECTED', { version: '1.2', 'heart-beat': '0,0' }));
+      break;
+
+    case 'SUBSCRIBE': {
+      const { id, destination } = frame.headers;
+      subscriptions.get(socket)?.set(id, destination);
+      if (destination === PRICES_DESTINATION) {
+        sendMessage(socket, id, destination, { type: 'snapshot', ticks: currentTicks(Date.now()) });
+      }
+      break;
+    }
+
+    case 'UNSUBSCRIBE':
+      subscriptions.get(socket)?.delete(frame.headers.id);
+      break;
+
+    case 'DISCONNECT':
+      if (frame.headers.receipt) {
+        socket.send(serializeFrame('RECEIPT', { 'receipt-id': frame.headers.receipt }));
+      }
+      socket.close();
+      break;
+
+    default:
+      console.warn(`Unsupported STOMP command: ${frame.command}`);
+  }
+};
+
 wss.on('connection', (socket) => {
+  subscriptions.set(socket, new Map());
   console.log(`Client connected. Total: ${wss.clients.size}`);
 
-  send(socket, { type: 'snapshot', ticks: currentTicks(Date.now()) });
+  socket.on('message', (data) => {
+    for (const frame of parseFrames(data.toString())) {
+      handleFrame(socket, frame);
+    }
+  });
 
   socket.on('close', () => {
+    subscriptions.delete(socket);
     console.log(`Client disconnected. Total: ${wss.clients.size}`);
   });
 
@@ -78,12 +179,12 @@ setInterval(() => {
   }
 
   const timestamp = Date.now();
-  broadcast({ type: 'update', ticks: currentTicks(timestamp) });
+  publish(PRICES_DESTINATION, { type: 'update', ticks: currentTicks(timestamp) });
 
   const trades = randomTrades(timestamp);
   if (trades.length > 0) {
-    broadcast({ type: 'trades', trades });
+    publish(TRADES_DESTINATION, { type: 'trades', trades });
   }
 }, TICK_MS);
 
-console.log(`Mock price server running on ws://localhost:${PORT}`);
+console.log(`Mock STOMP server running on ws://localhost:${PORT}`);
