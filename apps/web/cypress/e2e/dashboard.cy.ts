@@ -44,9 +44,11 @@ describe('Power Desk dashboard', () => {
   });
 
   it('switches the chart market area', () => {
-    cy.contains('.ant-segmented-item', 'FR')
-      .click()
-      .should('have.class', 'ant-segmented-item-selected');
+    cy.contains('.ant-segmented-item', 'FR').click();
+    cy.contains('.ant-segmented-item', 'FR').should(
+      'have.class',
+      'ant-segmented-item-selected'
+    );
   });
 
   it('toggles the dark theme', () => {

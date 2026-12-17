@@ -5,11 +5,13 @@ import 'react-resizable/css/styles.css';
 import { Widget, WIDGET_DRAG_HANDLE_CLASS } from '@power-desk/ui';
 import { PricesTable } from '../prices/prices-table';
 import { PriceChartPanel } from '../prices/price-chart-panel';
-import { Button, Typography } from 'antd';
+import { Button, Space, Tag, Typography } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import { TradesTable } from '../trades/trades-table';
 
 const Grid = WidthProvider(GridLayout);
+
+const IS_DEMO = import.meta.env.VITE_FEED_MODE === 'demo';
 
 const LAYOUT_STORAGE_KEY = 'power-desk.layout.v2';
 
@@ -67,9 +69,12 @@ export const Dashboard = () => {
           marginBottom: 16,
         }}
       >
-        <Typography.Title level={2} style={{ margin: 0 }}>
-          Dashboard
-        </Typography.Title>
+        <Space align="center">
+          <Typography.Title level={2} style={{ margin: 0 }}>
+            Dashboard
+          </Typography.Title>
+          {IS_DEMO && <Tag color="blue">Demo · simulated data</Tag>}
+        </Space>
         <Button icon={<ReloadOutlined />} onClick={handleResetLayout}>
           Reset layout
         </Button>

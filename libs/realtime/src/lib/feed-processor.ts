@@ -1,22 +1,25 @@
-import { Client, type IMessage } from '@stomp/stompjs';
 import type { PriceTick, ServerMessage, Trade } from '@power-desk/contracts';
 import { appendHistory, prependTrades, toPricesByArea } from './history';
-import { priceStore, type ConnectionStatus, type PricesByArea } from './price-store';
+import {
+  priceStore,
+  type ConnectionStatus,
+  type PricesByArea,
+} from './price-store';
 
-const PRICES_DESTINATION = '/topic/prices';
-const TRADES_DESTINATION = '/topic/trades';
-const RECONNECT_DELAY_MS = 1000;
-
-const setStatus = (status: ConnectionStatus) => {
+export const setConnectionStatus = (status: ConnectionStatus) => {
   priceStore.setState((state) => ({ ...state, status }));
 };
 
-export const startPriceFeed = (url: string): (() => void) => {
+export type FeedProcessor = {
+  handleMessage: (message: ServerMessage) => void;
+  dispose: () => void;
+};
+
+export const createFeedProcessor = (): FeedProcessor => {
   let buffer: PricesByArea = {};
   let pendingHistory: PriceTick[] = [];
   let pendingTrades: Trade[] = [];
   let frameId: number | null = null;
-  let disposed = false;
 
   const flush = () => {
     frameId = null;
@@ -30,7 +33,10 @@ export const startPriceFeed = (url: string): (() => void) => {
       ...state,
       prices: { ...state.prices, ...updates },
       history: appendHistory(state.history, historyTicks),
-      trades: newTrades.length > 0 ? prependTrades(state.trades, newTrades) : state.trades,
+      trades:
+        newTrades.length > 0
+          ? prependTrades(state.trades, newTrades)
+          : state.trades,
     }));
   };
 
@@ -49,7 +55,10 @@ export const startPriceFeed = (url: string): (() => void) => {
         priceStore.setState((state) => ({
           ...state,
           prices: toPricesByArea(message.ticks),
-          history: appendHistory(appendHistory(state.history, historyTicks), message.ticks),
+          history: appendHistory(
+            appendHistory(state.history, historyTicks),
+            message.ticks
+          ),
         }));
         break;
       }
@@ -74,40 +83,12 @@ export const startPriceFeed = (url: string): (() => void) => {
     }
   };
 
-  const onStompMessage = (frame: IMessage) => {
-    handleMessage(JSON.parse(frame.body) as ServerMessage);
-  };
-
-  const client = new Client({
-    brokerURL: url,
-    reconnectDelay: RECONNECT_DELAY_MS,
-    heartbeatIncoming: 0,
-    heartbeatOutgoing: 0,
-    beforeConnect: () => {
-      setStatus('connecting');
-    },
-    onConnect: () => {
-      setStatus('connected');
-      client.subscribe(PRICES_DESTINATION, onStompMessage);
-      client.subscribe(TRADES_DESTINATION, onStompMessage);
-    },
-    onWebSocketClose: () => {
-      if (!disposed) {
-        setStatus('disconnected');
-      }
-    },
-    onStompError: (frame) => {
-      console.error('STOMP error:', frame.headers['message'], frame.body);
-    },
-  });
-
-  client.activate();
-
-  return () => {
-    disposed = true;
+  const dispose = () => {
     if (frameId !== null) {
       cancelAnimationFrame(frameId);
+      frameId = null;
     }
-    void client.deactivate();
   };
+
+  return { handleMessage, dispose };
 };
