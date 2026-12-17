@@ -12,10 +12,7 @@ const PORT = 8080;
 const TICK_MS = 500;
 const AREAS: MarketArea[] = ['DE', 'FR', 'NL', 'AT'];
 const INITIAL_PRICE = 80;
-
 const MAX_TRADES_PER_TICK = 100;
-let nextTradeId = 1;
-
 const PRICES_DESTINATION = '/topic/prices';
 const TRADES_DESTINATION = '/topic/trades';
 
@@ -25,8 +22,20 @@ type StompFrame = {
   body: string;
 };
 
-const serializeFrame = (command: string, headers: Record<string, string>, body = ''): string => {
-  const lines = [command, ...Object.entries(headers).map(([key, value]) => `${key}:${value}`)];
+const prices = new Map<MarketArea, number>(
+  AREAS.map((area) => [area, INITIAL_PRICE])
+);
+let nextTradeId = 1;
+
+const serializeFrame = (
+  command: string,
+  headers: Record<string, string>,
+  body = ''
+): string => {
+  const lines = [
+    command,
+    ...Object.entries(headers).map(([key, value]) => `${key}:${value}`),
+  ];
   return `${lines.join('\n')}\n\n${body}\0`;
 };
 
@@ -42,14 +51,10 @@ const parseFrames = (data: string): StompFrame[] =>
         headerLines.map((line) => {
           const separator = line.indexOf(':');
           return [line.slice(0, separator), line.slice(separator + 1)];
-        }),
+        })
       );
       return { command, headers, body: bodyParts.join('\n\n') };
     });
-
-const prices = new Map<MarketArea, number>(
-  AREAS.map((area) => [area, INITIAL_PRICE])
-);
 
 const nextPrice = (current: number): number => {
   const change = (Math.random() - 0.5) * 4;
@@ -76,17 +81,18 @@ const randomTrades = (timestamp: number): Trade[] =>
     }
   );
 
-// const send = (socket: WebSocket, message: ServerMessage): void => {
-//   socket.send(JSON.stringify(message));
-// };
-
 const wss = new WebSocketServer({ port: PORT });
 
 // socket → (subscription id → destination)
 const subscriptions = new Map<WebSocket, Map<string, string>>();
 let nextMessageId = 1;
 
-const sendMessage = (socket: WebSocket, subscriptionId: string, destination: string, payload: ServerMessage) => {
+const sendMessage = (
+  socket: WebSocket,
+  subscriptionId: string,
+  destination: string,
+  payload: ServerMessage
+) => {
   socket.send(
     serializeFrame(
       'MESSAGE',
@@ -96,8 +102,8 @@ const sendMessage = (socket: WebSocket, subscriptionId: string, destination: str
         'message-id': String(nextMessageId++),
         'content-type': 'application/json',
       },
-      JSON.stringify(payload),
-    ),
+      JSON.stringify(payload)
+    )
   );
 };
 
@@ -114,27 +120,31 @@ const publish = (destination: string, payload: ServerMessage) => {
   }
 };
 
-// const broadcast = (message: ServerMessage): void => {
-//   const payload = JSON.stringify(message);
-//   for (const client of wss.clients) {
-//     if (client.readyState === WebSocket.OPEN) {
-//       client.send(payload);
-//     }
-//   }
-// };
-
 const handleFrame = (socket: WebSocket, frame: StompFrame) => {
   switch (frame.command) {
     case 'CONNECT':
     case 'STOMP':
-      socket.send(serializeFrame('CONNECTED', { version: '1.2', 'heart-beat': '0,0' }));
+      socket.send(
+        serializeFrame('CONNECTED', { version: '1.2', 'heart-beat': '0,0' })
+      );
       break;
 
     case 'SUBSCRIBE': {
       const { id, destination } = frame.headers;
+      if (!id || !destination) {
+        socket.send(
+          serializeFrame('ERROR', {
+            message: 'SUBSCRIBE requires id and destination',
+          })
+        );
+        break;
+      }
       subscriptions.get(socket)?.set(id, destination);
       if (destination === PRICES_DESTINATION) {
-        sendMessage(socket, id, destination, { type: 'snapshot', ticks: currentTicks(Date.now()) });
+        sendMessage(socket, id, destination, {
+          type: 'snapshot',
+          ticks: currentTicks(Date.now()),
+        });
       }
       break;
     }
@@ -145,7 +155,9 @@ const handleFrame = (socket: WebSocket, frame: StompFrame) => {
 
     case 'DISCONNECT':
       if (frame.headers.receipt) {
-        socket.send(serializeFrame('RECEIPT', { 'receipt-id': frame.headers.receipt }));
+        socket.send(
+          serializeFrame('RECEIPT', { 'receipt-id': frame.headers.receipt })
+        );
       }
       socket.close();
       break;
@@ -181,7 +193,10 @@ setInterval(() => {
   }
 
   const timestamp = Date.now();
-  publish(PRICES_DESTINATION, { type: 'update', ticks: currentTicks(timestamp) });
+  publish(PRICES_DESTINATION, {
+    type: 'update',
+    ticks: currentTicks(timestamp),
+  });
 
   const trades = randomTrades(timestamp);
   if (trades.length > 0) {

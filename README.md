@@ -1,102 +1,147 @@
-# PowerDesk
+# Power Desk
 
-<a alt="Nx logo" href="https://nx.dev" target="_blank" rel="noreferrer"><img src="https://raw.githubusercontent.com/nrwl/nx/master/images/nx-logo.png" width="45"></a>
+A real-time energy trading dashboard: live spot prices, price charts and a trade blotter for European power markets, streamed over **STOMP on WebSockets**.
 
-✨ Your new, shiny [Nx workspace](https://nx.dev) is ready ✨.
+[![CI](https://github.com/Lakatosska/power-desk/actions/workflows/ci.yml/badge.svg)](https://github.com/Lakatosska/power-desk/actions/workflows/ci.yml)
 
-[Learn more about this workspace setup and its capabilities](https://nx.dev/getting-started/tutorials/react-monorepo-tutorial?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) or run `npx nx graph` to visually explore what was created. Now, let's get you up to speed!
+**Live demo:** https://lakatosska.github.io/power-desk/
 
-## Run tasks
+> The demo runs a simulated market feed directly in the browser, so it works without a backend. All prices and trades are randomly generated.
 
-To run the dev server for your app, use:
+![Power Desk dashboard](docs/screenshot.png)
 
-```sh
-npx nx serve web
+## Features
+
+- **Live spot prices** for four market areas (DE, FR, NL, AT) with connection status
+- **Live price chart** per market area, with up to two minutes of history
+- **Trade blotter** with thousands of rows, newest on top
+- **Customizable dashboard**: drag, resize and reset widgets; the layout is persisted per browser
+- **Light and dark theme**
+- **Resilient connection**: automatic reconnect, fresh snapshot after every reconnect, stale data is visibly dimmed
+- **Isolated widgets**: an error in one widget shows a fallback with a retry button instead of crashing the whole page
+
+## Tech stack
+
+| Area            | Tools                                                                  |
+| --------------- | ---------------------------------------------------------------------- |
+| Frontend        | React, TypeScript, Vite, Ant Design                                    |
+| State           | Redux Toolkit (app state), TanStack Store (high-frequency stream data) |
+| Real-time       | STOMP over WebSocket (`@stomp/stompjs`)                                |
+| Charts & tables | Lightweight Charts, Ant Design virtual table, react-grid-layout        |
+| Mock backend    | Node.js, `ws`, minimal hand-written STOMP broker                       |
+| Monorepo        | Nx, pnpm workspaces                                                    |
+| Testing         | Vitest, React Testing Library, Cypress                                 |
+| Delivery        | Docker, Nginx, Docker Compose, GitHub Actions, GitHub Pages            |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Server["mock-server"]
+    Gen["Price & trade generator"] --> Broker["STOMP broker"]
+  end
+
+  subgraph Browser["web"]
+    Stomp["STOMP feed"] --> Proc["Feed processor<br/>buffering, batching, history"]
+    Demo["Demo feed<br/>(GitHub Pages)"] --> Proc
+    Proc --> Store["priceStore<br/>TanStack Store"]
+    Store --> Table["Spot prices"]
+    Store --> Chart["Price chart"]
+    Store --> Trades["Trade blotter"]
+  end
+
+  Broker -- "/topic/prices<br/>/topic/trades" --> Stomp
 ```
 
-To create a production bundle:
+The transport layer is separated from message processing: the same processor handles messages from the STOMP server and from the in-browser demo feed, and none of the UI code knows which one is active.
 
-```sh
-npx nx build web
+### Monorepo structure
+
+```
+apps/
+  web/            React application
+  mock-server/    Node.js STOMP server with simulated market data
+libs/
+  contracts/      Shared message types used by server and client
+  realtime/       Feeds, message processing and the price store
+  store/          Redux Toolkit store (theme)
+  ui/             Shared UI: layout, widget card, error boundary
 ```
 
-To see all available targets to run for a project, run:
+## Performance decisions
 
-```sh
-npx nx show project web
+The dashboard is designed for frequent updates:
+
+- **Server-side batching**: one message per tick with all price changes instead of one message per market area.
+- **Frame batching on the client**: incoming messages are buffered and applied to the store at most once per animation frame (`requestAnimationFrame`).
+- **Coalescing for current prices, full history for charts**: the table only needs the latest price per area, while chart history keeps every tick, including while the tab is in the background.
+- **Selective subscriptions**: components subscribe to the slice of the store they need, and unchanged data keeps its reference, so unaffected components do not re-render.
+- **Chart updates bypass React rendering**: the chart subscribes to the store directly and appends points through the charting API.
+- **Virtualized trade blotter**: only visible rows are rendered, keeping the DOM small regardless of how many trades arrive.
+- **Bounded memory**: history and trades are capped (240 points per area, 10,000 trades).
+
+## Getting started
+
+Requirements: Node.js 22 and pnpm 9.15.
+
+```bash
+pnpm install
 ```
 
-These targets are either [inferred automatically](https://nx.dev/concepts/inferred-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) or defined in the `project.json` or `package.json` files.
+Run the mock server and the app in two terminals:
 
-[More about running tasks in the docs &raquo;](https://nx.dev/features/run-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-
-## Add new projects
-
-While you could add new projects to your workspace manually, you might want to leverage [Nx plugins](https://nx.dev/concepts/nx-plugins?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) and their [code generation](https://nx.dev/features/generate-code?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) feature.
-
-Use the plugin's generator to create new projects.
-
-To generate a new application, use:
-
-```sh
-npx nx g @nx/react:app demo
+```bash
+pnpm nx serve mock-server
+pnpm nx serve web
 ```
 
-To generate a new library, use:
+Open http://localhost:4200.
 
-```sh
-npx nx g @nx/react:lib mylib
+### Demo mode (no backend)
+
+```bash
+VITE_FEED_MODE=demo pnpm nx serve web
 ```
 
-You can use `npx nx list` to get a list of installed plugins. Then, run `npx nx list <plugin-name>` to learn about more specific capabilities of a particular plugin. Alternatively, [install Nx Console](https://nx.dev/getting-started/editor-setup?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) to browse plugins and generators in your IDE.
+On Windows PowerShell:
 
-[Learn more about Nx plugins &raquo;](https://nx.dev/concepts/nx-plugins?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) | [Browse the plugin registry &raquo;](https://nx.dev/plugin-registry?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-
-## Set up CI!
-
-### Step 1
-
-To connect to Nx Cloud, run the following command:
-
-```sh
-npx nx connect
+```powershell
+$env:VITE_FEED_MODE = 'demo'
+pnpm nx serve web
 ```
 
-Connecting to Nx Cloud ensures a [fast and scalable CI](https://nx.dev/ci/intro/why-nx-cloud?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects) pipeline. It includes features such as:
+### Docker
 
-- [Remote caching](https://nx.dev/ci/features/remote-cache?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Task distribution across multiple machines](https://nx.dev/ci/features/distribute-task-execution?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Automated e2e test splitting](https://nx.dev/ci/features/split-e2e-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Task flakiness detection and rerunning](https://nx.dev/ci/features/flaky-tasks?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-
-### Step 2
-
-Use the following command to configure a CI workflow for your workspace:
-
-```sh
-npx nx g ci-workflow
+```bash
+docker compose up --build
 ```
 
-[Learn more about Nx on CI](https://nx.dev/ci/intro/ci-with-nx#ready-get-started-with-your-provider?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+Open http://localhost:3000. The app is served by Nginx, the mock server runs in a separate container.
 
-## Install Nx Console
+## Testing
 
-Nx Console is an editor extension that enriches your developer experience. It lets you run tasks, generate code, and improves code autocompletion in your IDE. It is available for VSCode and IntelliJ.
+```bash
+pnpm nx run-many -t test       # unit and component tests (Vitest)
+pnpm nx e2e web                # end-to-end tests (Cypress), requires the mock server
+pnpm nx run-many -t lint typecheck test build
+```
 
-[Install Nx Console &raquo;](https://nx.dev/getting-started/editor-setup?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+- **Unit tests** for pure logic: price history, trade list, Redux reducer.
+- **Component tests** with React Testing Library: widget error handling, prices table driven by the store.
+- **End-to-end tests** with Cypress against the real STOMP server: live prices, trades, chart area switching, theme toggle.
 
-## Useful links
+## CI/CD
 
-Learn more:
+Every push and pull request runs lint, type checks, tests and builds for the projects affected by the change (`nx affected`). After a successful run on `main`, the demo build is deployed to GitHub Pages.
 
-- [Learn more about this workspace setup](https://nx.dev/getting-started/tutorials/react-monorepo-tutorial?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Learn about Nx on CI](https://nx.dev/ci/intro/ci-with-nx?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [Releasing Packages with Nx release](https://nx.dev/features/manage-releases?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
-- [What are Nx plugins?](https://nx.dev/concepts/nx-plugins?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+## Known trade-offs and next steps
 
-And join the Nx community:
+- The market simulation exists twice (mock server and demo feed) to keep the server build simple.
+- The STOMP client uses the library's fixed reconnect delay instead of exponential backoff with jitter.
+- The mock server Docker image includes all workspace dependencies; it could be slimmed down with `pnpm deploy`.
+- The main bundle could be split (lazy-loaded widgets, separate vendor chunks).
+- Planned: a mock server rewritten in Kotlin with Vert.x.
 
-- [Discord](https://go.nx.dev/community)
-- [Follow us on X](https://twitter.com/nxdevtools) or [LinkedIn](https://www.linkedin.com/company/nrwl)
-- [Our Youtube channel](https://www.youtube.com/@nxdevtools)
-- [Our blog](https://nx.dev/blog?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
+---
+
+This is a personal learning project. Market data is simulated and not connected to any exchange.
