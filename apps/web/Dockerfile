@@ -12,7 +12,7 @@ RUN pnpm install --offline --frozen-lockfile
 RUN pnpm nx run web:build
 
 # ---- Stage 2: serve ----
-FROM nginx:1.27-alpine
+FROM nginx:stable-alpine
 COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/apps/web/dist /usr/share/nginx/html
 EXPOSE 80

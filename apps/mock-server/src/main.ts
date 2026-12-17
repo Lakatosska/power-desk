@@ -1,4 +1,6 @@
 import { WebSocketServer, WebSocket } from 'ws';
+// Type-only import: erased at build time, so contracts is not needed at runtime.
+// eslint-disable-next-line @nx/enforce-module-boundaries
 import type {
   MarketArea,
   PriceTick,
