@@ -1,6 +1,6 @@
 # Power Desk
 
-A real-time energy trading dashboard: live spot prices, price charts and a trade blotter for European power markets, streamed over **STOMP on WebSockets**.
+A real-time energy trading dashboard: live spot prices, price charts and a trade blotter for European power markets, streamed over **STOMP on WebSockets**. The mock backend exists in two interchangeable implementations: **Node.js** and **Kotlin with Vert.x**.
 
 [![CI](https://github.com/Lakatosska/power-desk/actions/workflows/ci.yml/badge.svg)](https://github.com/Lakatosska/power-desk/actions/workflows/ci.yml)
 
@@ -19,26 +19,29 @@ A real-time energy trading dashboard: live spot prices, price charts and a trade
 - **Light and dark theme**
 - **Resilient connection**: automatic reconnect, fresh snapshot after every reconnect, stale data is visibly dimmed
 - **Isolated widgets**: an error in one widget shows a fallback with a retry button instead of crashing the whole page
+- **Two backends, one protocol**: the web client works unchanged against the Node.js and the Kotlin/Vert.x server
 
 ## Tech stack
 
-| Area            | Tools                                                                  |
-| --------------- | ---------------------------------------------------------------------- |
-| Frontend        | React, TypeScript, Vite, Ant Design                                    |
-| State           | Redux Toolkit (app state), TanStack Store (high-frequency stream data) |
-| Real-time       | STOMP over WebSocket (`@stomp/stompjs`)                                |
-| Charts & tables | Lightweight Charts, Ant Design virtual table, react-grid-layout        |
-| Mock backend    | Node.js, `ws`, minimal hand-written STOMP broker                       |
-| Monorepo        | Nx, pnpm workspaces                                                    |
-| Testing         | Vitest, React Testing Library, Cypress                                 |
-| Delivery        | Docker, Nginx, Docker Compose, GitHub Actions, GitHub Pages            |
+| Area | Tools |
+|---|---|
+| Frontend | React, TypeScript, Vite, Ant Design |
+| State | Redux Toolkit (app state), TanStack Store (high-frequency stream data) |
+| Real-time | STOMP over WebSocket (`@stomp/stompjs`) |
+| Charts & tables | Lightweight Charts, Ant Design virtual table, react-grid-layout |
+| Mock backend (Node.js) | Node.js, `ws`, minimal hand-written STOMP broker |
+| Mock backend (Kotlin) | Kotlin, Eclipse Vert.x 5, Maven, minimal hand-written STOMP broker |
+| Monorepo | Nx, pnpm workspaces |
+| Testing | Vitest, React Testing Library, Cypress |
+| Delivery | Docker, Nginx, Docker Compose, GitHub Actions, GitHub Pages |
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  subgraph Server["mock-server"]
-    Gen["Price & trade generator"] --> Broker["STOMP broker"]
+  subgraph Backends["Mock backends (interchangeable)"]
+    Node["mock-server<br/>Node.js + ws"]
+    Kotlin["mock-server-kotlin<br/>Kotlin + Vert.x"]
   end
 
   subgraph Browser["web"]
@@ -50,22 +53,26 @@ flowchart LR
     Store --> Trades["Trade blotter"]
   end
 
-  Broker -- "/topic/prices<br/>/topic/trades" --> Stomp
+  Node -- "/topic/prices<br/>/topic/trades" --> Stomp
+  Kotlin -- "/topic/prices<br/>/topic/trades" --> Stomp
 ```
 
-The transport layer is separated from message processing: the same processor handles messages from the STOMP server and from the in-browser demo feed, and none of the UI code knows which one is active.
+The transport layer is separated from message processing: the same processor handles messages from either STOMP server and from the in-browser demo feed, and none of the UI code knows which one is active.
+
+Both servers implement the same protocol: a snapshot of current prices on subscription to `/topic/prices`, then batched price updates and trades every 500 ms. The Cypress end-to-end tests pass against both.
 
 ### Monorepo structure
 
 ```
 apps/
-  web/            React application
-  mock-server/    Node.js STOMP server with simulated market data
+  web/                  React application
+  mock-server/          Node.js STOMP server with simulated market data
+  mock-server-kotlin/   Kotlin + Vert.x STOMP server (Maven project)
 libs/
-  contracts/      Shared message types used by server and client
-  realtime/       Feeds, message processing and the price store
-  store/          Redux Toolkit store (theme)
-  ui/             Shared UI: layout, widget card, error boundary
+  contracts/            Shared message types used by the TypeScript server and client
+  realtime/             Feeds, message processing and the price store
+  store/                Redux Toolkit store (theme)
+  ui/                   Shared UI: layout, widget card, error boundary
 ```
 
 ## Performance decisions
@@ -82,16 +89,24 @@ The dashboard is designed for frequent updates:
 
 ## Getting started
 
-Requirements: Node.js 22 and pnpm 9.15.
+Requirements: Node.js 22 and pnpm 9.15. For the Kotlin backend additionally JDK 25 (Maven is downloaded automatically by the Maven Wrapper).
 
 ```bash
 pnpm install
 ```
 
-Run the mock server and the app in two terminals:
+Start **one** of the backends (both listen on port 8080), then the app:
 
 ```bash
+# Node.js backend
 pnpm nx serve mock-server
+
+# or Kotlin backend
+cd apps/mock-server-kotlin
+./mvnw clean compile exec:java     # Windows: .\mvnw.cmd clean compile exec:java
+```
+
+```bash
 pnpm nx serve web
 ```
 
@@ -116,19 +131,19 @@ pnpm nx serve web
 docker compose up --build
 ```
 
-Open http://localhost:3000. The app is served by Nginx, the mock server runs in a separate container.
+Open http://localhost:3000. The app is served by Nginx, the Node.js mock server runs in a separate container.
 
 ## Testing
 
 ```bash
 pnpm nx run-many -t test       # unit and component tests (Vitest)
-pnpm nx e2e web                # end-to-end tests (Cypress), requires the mock server
+pnpm nx e2e web                # end-to-end tests (Cypress), requires a running backend
 pnpm nx run-many -t lint typecheck test build
 ```
 
 - **Unit tests** for pure logic: price history, trade list, Redux reducer.
 - **Component tests** with React Testing Library: widget error handling, prices table driven by the store.
-- **End-to-end tests** with Cypress against the real STOMP server: live prices, trades, chart area switching, theme toggle.
+- **End-to-end tests** with Cypress against a real STOMP server: live prices, trades, chart area switching, theme toggle. They pass against both the Node.js and the Kotlin backend.
 
 ## CI/CD
 
@@ -136,11 +151,14 @@ Every push and pull request runs lint, type checks, tests and builds for the pro
 
 ## Known trade-offs and next steps
 
-- The market simulation exists twice (mock server and demo feed) to keep the server build simple.
+- The message contract is defined twice: in `libs/contracts` (TypeScript) and in the Kotlin server. A shared schema (for example JSON Schema or AsyncAPI) could generate types for both.
+- The Kotlin server is not yet part of the Nx workspace, CI or Docker Compose; it is built and run with Maven directly.
+- Both STOMP brokers are intentionally minimal and implement only what the client needs. A production Vert.x service would use the official `vertx-stomp` module.
+- The market simulation exists in several places (Node.js server, Kotlin server, demo feed).
 - The STOMP client uses the library's fixed reconnect delay instead of exponential backoff with jitter.
-- The mock server Docker image includes all workspace dependencies; it could be slimmed down with `pnpm deploy`.
+- Incoming messages are cast to their types without runtime validation; a schema library such as zod would make the client safer.
+- The Node.js mock server Docker image includes all workspace dependencies; it could be slimmed down with `pnpm deploy`.
 - The main bundle could be split (lazy-loaded widgets, separate vendor chunks).
-- Planned: a mock server rewritten in Kotlin with Vert.x.
 
 ---
 
